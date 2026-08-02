@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MediBox Remote Control Center</title>
+<link href="https://fonts.googleapis.com/icon?family=Material+Icons+Outlined" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+<style>
+:root {
+  --primary: #0288D1; --on-primary: #FFFFFF; --primary-container: #E1F5FE; --on-primary-container: #01579B;
+  --surface: #FFFFFF; --surface-variant: #F0F4F8; --background: #F0F8FF; --on-surface: #191C1E;
+  --on-surface-variant: #41474D; --outline: #B0BEC5; --error: #BA1A1A; --error-container: #FFDAD6;
+  --success: #2E7D32; --radius: 16px; --shadow: 0 4px 16px rgba(0,0,0,0.06);
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+body { font-family: 'Roboto', sans-serif; background: var(--background); color: var(--on-surface); margin: 0; padding: 20px; display: flex; justify-content: center; }
+.container { width: 100%; max-width: 600px; }
+.header { background: var(--surface); padding: 20px 24px; border-radius: var(--radius); box-shadow: var(--shadow); margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; }
+.header h1 { margin: 0; font-size: 22px; color: var(--primary); font-weight: 700; display: flex; align-items: center; gap: 10px; }
+.header .status { font-size: 12px; font-weight: 700; padding: 6px 12px; border-radius: 20px; background: #E8F5E9; color: var(--success); display: flex; align-items: center; gap: 4px; }
+.alert-box { background: var(--error-container); color: var(--error); padding: 16px 20px; border-radius: var(--radius); margin-bottom: 16px; display: none; justify-content: space-between; align-items: center; font-weight: 600; box-shadow: var(--shadow); }
+.alert-box.show { display: flex; }
+.card { background: var(--surface); border-radius: var(--radius); padding: 20px; box-shadow: var(--shadow); margin-bottom: 16px; border: 1px solid var(--surface-variant); }
+.card-header { font-size: 15px; font-weight: 700; color: var(--on-surface-variant); margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.metric-box { background: var(--surface-variant); padding: 14px 16px; border-radius: 12px; }
+.metric-box label { font-size: 12px; color: var(--on-surface-variant); font-weight: 500; display: flex; align-items: center; gap: 4px; }
+.metric-box .val { font-size: 22px; font-weight: 700; margin-top: 4px; color: var(--on-surface); }
+.list-item { display: flex; align-items: center; justify-content: space-between; background: var(--surface-variant); padding: 12px 16px; border-radius: 12px; margin-bottom: 8px; }
+.list-item .info { flex: 1; }
+.list-item .name { font-weight: 600; font-size: 14px; }
+.list-item .meta { font-size: 12px; color: var(--on-surface-variant); }
+.field { margin-bottom: 12px; }
+.field label { display: block; font-size: 12px; color: var(--on-surface-variant); margin-bottom: 4px; font-weight: 500; }
+.field input { width: 100%; padding: 12px; border: 1px solid var(--outline); border-radius: 10px; font-size: 14px; background: #fff; color: var(--on-surface); }
+.btn { width: 100%; padding: 12px; background: var(--primary); color: var(--on-primary); border: none; border-radius: 10px; font-weight: 600; font-size: 14px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.btn-error { background: var(--error); color: #fff; }
+.btn-ghost { background: transparent; color: var(--primary); border: 1px solid var(--primary); }
+.btn-sm { width: auto; padding: 6px 12px; font-size: 12px; }
+.toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(100px); background: var(--on-surface); color: var(--surface); padding: 12px 24px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.2); transition: .3s; z-index: 100; font-size: 13px; }
+.toast.show { transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <div class="header">
+    <h1><span class="material-icons-outlined">medical_services</span> MediBox Remote</h1>
+    <div class="status" id="connStatus"><span class="material-icons-outlined" style="font-size:14px;">wifi</span> Connected</div>
+  </div>
+
+  <div class="alert-box" id="alertBox">
+    <div style="display:flex;align-items:center;gap:8px;"><span class="material-icons-outlined">warning</span> Active Alarm / Schedule Alert!</div>
+    <button class="btn btn-sm btn-error" onclick="muteAlarm()">Silence</button>
+  </div>
+
+  <!-- Live Vitals -->
+  <div class="card">
+    <div class="card-header"><span class="material-icons-outlined">monitor_heart</span> Live Vitals & Environment</div>
+    <div class="grid-2">
+      <div class="metric-box">
+        <label><span class="material-icons-outlined" style="font-size:14px;">thermostat</span> Room Temp</label>
+        <div class="val"><span id="rt">--</span> °C</div>
+      </div>
+      <div class="metric-box">
+        <label><span class="material-icons-outlined" style="font-size:14px;">water_drop</span> Humidity</label>
+        <div class="val"><span id="rh">--</span> %</div>
+      </div>
+      <div class="metric-box">
+        <label><span class="material-icons-outlined" style="font-size:14px;">device_thermostat</span> Body Temp</label>
+        <div class="val"><span id="bt">--</span> °C</div>
+      </div>
+      <div class="metric-box">
+        <label><span class="material-icons-outlined" style="font-size:14px;">favorite</span> Heart Rate</label>
+        <div class="val"><span id="bpm">--</span> BPM</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Remote Medicine Schedules -->
+  <div class="card">
+    <div class="card-header"><span class="material-icons-outlined">medication</span> Scheduled Medications</div>
+    <div id="medList"></div>
+    
+    <div style="margin-top:16px; border-top:1px solid var(--surface-variant); padding-top:16px;">
+      <div class="field">
+        <label>Medicine Name</label>
+        <input type="text" id="rm_name" placeholder="e.g. Paracetamol">
+      </div>
+      <div class="grid-2">
+        <div class="field"><label>Expiry Date</label><input type="date" id="rm_exp"></div>
+        <div class="field"><label>Time (HH:MM)</label><input type="text" id="rm_time" placeholder="08:30"></div>
+      </div>
+      <button class="btn" onclick="addRemoteMed()"><span class="material-icons-outlined">add</span> Add Remote Schedule</button>
+    </div>
+  </div>
+
+  <!-- Remote Threshold Settings -->
+  <div class="card">
+    <div class="card-header"><span class="material-icons-outlined">tune</span> Remote Threshold Settings</div>
+    <div class="grid-2">
+      <div class="field"><label>Room Temp (Low-High)</label><input id="rt_range" placeholder="15-30"></div>
+      <div class="field"><label>Body Temp (Low-High)</label><input id="bt_range" placeholder="35-38"></div>
+      <div class="field" style="grid-column: span 2;"><label>BPM Range (Low-High)</label><input id="bpm_range" placeholder="60-100"></div>
+    </div>
+    <button class="btn btn-ghost" onclick="updateRemoteThresholds()"><span class="material-icons-outlined">save</span> Apply Threshold Changes</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyAS0NDjltleN4IK9QcZqxhhAfDycYnggng",
+  authDomain: "medibox-a49a5.firebaseapp.com",
+  databaseURL: "https://medibox-a49a5-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "medibox-a49a5",
+  storageBucket: "medibox-a49a5.firebasestorage.app",
+  messagingSenderId: "414988026486",
+  appId: "1:414988026486:web:80cd87443ff5b0a7acd557",
+  measurementId: "G-FX3B3WDHQS"
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+function showToast(m){ var t=document.getElementById('toast'); t.innerText=m; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),3000); }
+
+// Listen to Vitals Updated from MediBox
+db.ref('medibox/vitals').on('value', snap => {
+  var d = snap.val();
+  if(!d) return;
+  document.getElementById('rt').innerText = d.roomTemp !== undefined ? d.roomTemp : '--';
+  document.getElementById('rh').innerText = d.roomHumidity !== undefined ? d.roomHumidity : '--';
+  document.getElementById('bt').innerText = (d.bodyTemp && d.bodyTemp > 0) ? d.bodyTemp : '--.-';
+  document.getElementById('bpm').innerText = (d.bpm && d.bpm > 0) ? d.bpm : '--';
+
+  var ab = document.getElementById('alertBox');
+  if(d.isAlarmActive){
+    ab.classList.add('show');
+  } else {
+    ab.classList.remove('show');
+  }
+
+  if(d.medicines){
+    var list = document.getElementById('medList');
+    list.innerHTML = '';
+    var meds = Array.isArray(d.medicines) ? d.medicines : Object.values(d.medicines);
+    meds.forEach((m, idx) => {
+      if(!m) return;
+      var timeStr = String(m.hour).padStart(2,'0') + ':' + String(m.min !== undefined ? m.min : m.minute).padStart(2,'0');
+      list.innerHTML += `<div class="list-item">
+        <div class="info">
+          <div class="name">${m.name}</div>
+          <div class="meta">${timeStr} • Exp: ${m.exp}</div>
+        </div>
+        <button class="btn btn-ghost btn-sm" onclick="deleteRemoteMed(${idx})"><span class="material-icons-outlined">delete</span></button>
+      </div>`;
+    });
+  }
+});
+
+function addRemoteMed(){
+  var name = document.getElementById('rm_name').value;
+  var exp = document.getElementById('rm_exp').value;
+  var time = document.getElementById('rm_time').value;
+  if(!name || !exp || !time){ showToast('Fill all fields'); return; }
+
+  var hour = parseInt(time.substring(0, 2));
+  var min = parseInt(time.substring(3, 5));
+
+  db.ref('medibox/vitals/medicines').once('value', snap => {
+    var meds = snap.val() || [];
+    if(!Array.isArray(meds)) meds = Object.values(meds);
+    meds.push({ name: name, exp: exp, hour: hour, min: min, enabled: true });
+    
+    db.ref('medibox/medicines').set(meds);
+    showToast('Schedule Sent to Firebase');
+    document.getElementById('rm_name').value = '';
+  });
+}
+
+function deleteRemoteMed(idx){
+  db.ref('medibox/vitals/medicines').once('value', snap => {
+    var meds = snap.val() || [];
+    if(!Array.isArray(meds)) meds = Object.values(meds);
+    meds.splice(idx, 1);
+    db.ref('medibox/medicines').set(meds);
+    showToast('Schedule Delete Sent');
+  });
+}
+
+function updateRemoteThresholds(){
+  var rt = document.getElementById('rt_range').value.split('-');
+  var bt = document.getElementById('bt_range').value.split('-');
+  var bpm = document.getElementById('bpm_range').value.split('-');
+
+  if(rt.length === 2 && bt.length === 2 && bpm.length === 2){
+    db.ref('medibox/thresholds').set({
+      rtLow: parseFloat(rt[0]), rtHigh: parseFloat(rt[1]),
+      btLow: parseFloat(bt[0]), btHigh: parseFloat(bt[1]),
+      bpmLow: parseFloat(bpm[0]), bpmHigh: parseFloat(bpm[1])
+    });
+    showToast('Threshold Settings Applied');
+  } else {
+    showToast('Use format: 15-30');
+  }
+}
+
+function muteAlarm(){
+  db.ref('medibox/commands/resetAlarm').set(true);
+  showToast('Silence Command Sent');
+}
+</script>
+</body>
+</html>
